@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visor 3D con Animaciones</title>
+  <style>
+    body { margin: 0; background: #111; color: white; }
+    #canvas-container { width: 100vw; height: 90vh; display: block; }
+    #controles {
+      background: #222; padding: 10px; text-align: center;
+      position: fixed; bottom: 0; width: 100%; border-top: 1px solid #444;
+    }
+    button {
+      background: #444; color: white; border: none; padding: 8px 12px;
+      margin: 5px; border-radius: 5px; cursor: pointer;
+    }
+    button:hover { background: #666; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="controles">
+    <h3>Animaciones disponibles</h3>
+    <div id="botones"></div>
+  </div>
+
+  <!-- Versión 0.124.0, compatible con THREE.OrbitControls como constructor -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.124.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.124.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.124.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.124.0/examples/js/loaders/DRACOLoader.js"></script>
+
+  <script>
+    let scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111111);
+
+    let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 1.5, 3);
+
+    let renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight * 0.9);
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // ✅ OrbitControls funciona correctamente en r148
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 10, 5);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+    // Test cube to verify rendering
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const material = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const cube = new THREE.Mesh(geometry, material);
+    cube.position.set(0, 0, -2);
+    scene.add(cube);
+
+    const loader = new THREE.GLTFLoader();
+    const dracoLoader = new THREE.DRACOLoader();
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+    loader.setDRACOLoader(dracoLoader);
+    let mixer, animations = [];
+
+    loader.load("/static/animaciones.glb", (gltf) => {
+      console.log('Modelo cargado:', gltf);
+      const model = gltf.scene;
+      console.log('Estructura del modelo:', model);
+      let meshCount = 0;
+      model.traverse((child) => {
+        if (child.isMesh) {
+          console.log('Mesh encontrado:', child);
+          meshCount++;
+        }
+      });
+      console.log('Total de meshes:', meshCount);
+      if (meshCount === 0) {
+        console.warn('El modelo no contiene meshes visibles.');
+        // Remove test cube if model has no meshes
+        scene.remove(cube);
+      } else {
+        // Remove test cube if model loads successfully
+        scene.remove(cube);
+      }
+      model.position.set(0, 0, 0);
+      model.scale.set(5, 5, 5); // Aumentar escala para hacer visible el modelo
+      scene.add(model);
+      mixer = new THREE.AnimationMixer(model);
+      animations = gltf.animations;
+      console.log('Animaciones disponibles:', animations);
+
+      if (animations.length === 0) {
+        console.warn('No se encontraron animaciones en el modelo.');
+        const botonesDiv = document.getElementById("botones");
+        const noAnimMsg = document.createElement("p");
+        noAnimMsg.innerText = "No hay animaciones disponibles en este modelo.";
+        botonesDiv.appendChild(noAnimMsg);
+      } else {
+        const botonesDiv = document.getElementById("botones");
+        animations.forEach((clip, index) => {
+          const btn = document.createElement("button");
+          btn.innerText = clip.name;
+          btn.onclick = () => reproducirAnimacion(index);
+          botonesDiv.appendChild(btn);
+        });
+      }
+    }, (progress) => {
+      console.log('Progreso de carga:', progress);
+    }, (error) => {
+      console.error('Error al cargar el modelo:', error);
+      // Keep test cube if loading fails
+    });
+
+    function reproducirAnimacion(index) {
+      if (!mixer || animations.length === 0) return;
+      mixer.stopAllAction();
+      const action = mixer.clipAction(animations[index]);
+      action.setLoop(THREE.LoopOnce);
+      action.reset().play();
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      if (mixer) mixer.update(delta);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
